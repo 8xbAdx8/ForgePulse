@@ -1,0 +1,105 @@
+:root {
+  --fp-bg: #0b1120;
+  --fp-surface: #111a2e;
+  --fp-surface-elevated: #17233d;
+  --fp-border: #243454;
+  --fp-accent: #38bdf8;
+  --fp-success: #22c55e;
+  --fp-warning: #f59e0b;
+  --fp-danger: #ef4444;
+  --fp-text: #e2e8f0;
+  --fp-muted: #94a3b8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background-color: var(--fp-bg);
+  color: var(--fp-text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+.fp-card {
+  background: linear-gradient(180deg, rgba(23, 35, 61, 0.92), rgba(17, 26, 46, 0.95));
+  border: 1px solid var(--fp-border);
+  border-radius: 12px;
+  padding: 18px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+.fp-section-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.fp-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1100px) {
+  .fp-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fp-kpi-label {
+  font-size: 12px;
+  color: var(--fp-muted);
+  letter-spacing: 0.4px;
+}
+
+.fp-kpi-value {
+  font-size: 28px;
+  font-weight: 700;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-kpi-sub {
+  font-size: 12px;
+  color: var(--fp-muted);
+  margin-top: 6px;
+}
+
+.fp-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.fp-pulse-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+
+.fp-pulse-dot.online {
+  background: var(--fp-success);
+  box-shadow: 0 0 8px var(--fp-success);
+}
+
+.fp-pulse-dot.offline {
+  background: #64748b;
+}
+
+.el-table {
+  --el-table-bg-color: transparent;
+  --el-table-tr-bg-color: transparent;
+  --el-table-header-bg-color: rgba(15, 23, 42, 0.85);
+  --el-table-border-color: var(--fp-border);
+  --el-table-row-hover-bg-color: rgba(56, 189, 248, 0.08);
+}

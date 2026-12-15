@@ -1,0 +1,180 @@
+name: forgepulse
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: forgepulse-mysql
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?MYSQL_DATABASE is required}
+      MYSQL_USER: ${MYSQL_USER:?MYSQL_USER is required}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+    networks:
+      - forgepulse-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: forgepulse-redis
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - forgepulse-net
+
+  emqx:
+    image: emqx:5
+    container_name: forgepulse-emqx
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      EMQX_NAME: forgepulse
+      EMQX_HOST: 127.0.0.1
+    ports:
+      - "${EMQX_MQTT_PORT:-1883}:1883"
+      - "${EMQX_WS_PORT:-8083}:8083"
+      - "${EMQX_DASHBOARD_PORT:-18083}:18083"
+    volumes:
+      - emqx_data:/opt/emqx/data
+    healthcheck:
+      test: ["CMD", "/opt/emqx/bin/emqx", "ctl", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - forgepulse-net
+
+  tdengine:
+    image: tdengine/tdengine:latest
+    container_name: forgepulse-tdengine
+    restart: unless-stopped
+    hostname: tdengine
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      TAOS_FQDN: tdengine
+    ports:
+      - "${TDENGINE_NATIVE_PORT:-6030}:6030"
+      - "${TDENGINE_REST_PORT:-6041}:6041"
+    volumes:
+      - tdengine_data:/var/lib/taos
+      - tdengine_log:/var/log/taos
+    healthcheck:
+      test: ["CMD-SHELL", "taos -s 'SELECT SERVER_VERSION();' >/dev/null 2>&1 && curl -sf http://127.0.0.1:6041/-/ping >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - forgepulse-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: forgepulse-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      emqx:
+        condition: service_healthy
+      tdengine:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      SERVER_PORT: 8080
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?MYSQL_DATABASE is required}
+      MYSQL_USER: ${MYSQL_USER:?MYSQL_USER is required}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      MQTT_BROKER_URL: tcp://emqx:1883
+      MQTT_CLIENT_ID: ${MQTT_CLIENT_ID:-forgepulse-backend-ingest}
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      TDENGINE_HOST: tdengine
+      TDENGINE_REST_PORT: 6041
+      TDENGINE_DATABASE: ${TDENGINE_DATABASE:-forgepulse_ts}
+      TDENGINE_USERNAME: ${TDENGINE_USERNAME:?TDENGINE_USERNAME is required}
+      TDENGINE_PASSWORD: ${TDENGINE_PASSWORD:?TDENGINE_PASSWORD is required}
+      INGEST_QUEUE_CAPACITY: ${INGEST_QUEUE_CAPACITY:-20000}
+      INGEST_BATCH_SIZE: ${INGEST_BATCH_SIZE:-200}
+      INGEST_FLUSH_INTERVAL_MS: ${INGEST_FLUSH_INTERVAL_MS:-500}
+      HEARTBEAT_TTL_SECONDS: ${HEARTBEAT_TTL_SECONDS:-15}
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+    networks:
+      - forgepulse-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: forgepulse-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    networks:
+      - forgepulse-net
+
+volumes:
+  mysql_data:
+  redis_data:
+  emqx_data:
+  tdengine_data:
+  tdengine_log:
+
+networks:
+  forgepulse-net:
+    driver: bridge
